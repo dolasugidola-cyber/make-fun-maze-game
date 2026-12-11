@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Maze Runner — Make the Best Maze Game</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel2:#16213a; --ink:#f1f5f9; --muted:#94a3b8;
+    --accent:#38bdf8; --accent2:#818cf8; --goal:#34d399; --player:#fbbf24; --wall:#e2e8f0;
+    --btn:#334155; --btn-hover:#475569; --radius:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:radial-gradient(1200px 800px at 50% -10%,#1e3a5f 0%,var(--bg) 55%);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100%}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 32px}
+  header{text-align:center;margin:6px 0 14px}
+  h1{margin:0;font-size:clamp(28px,6vw,42px);letter-spacing:.5px;
+     background:linear-gradient(90deg,var(--accent),var(--accent2),var(--goal));
+     -webkit-background-clip:text;background-clip:text;color:transparent}
+  .tagline{color:var(--muted);margin:6px 0 0;font-size:15px}
+  .hud{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+  .stat{background:var(--panel);border:1px solid #2b3b57;border-radius:var(--radius);padding:10px 8px;text-align:center}
+  .stat .label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  .stat .value{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .board-wrap{position:relative;background:var(--panel2);border:1px solid #2b3b57;border-radius:20px;padding:14px;
+    box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  canvas{display:block;width:100%;height:auto;border-radius:12px;background:#0b1224;touch-action:none}
+  .overlay{position:absolute;inset:14px;border-radius:12px;background:rgba(8,13,28,.88);
+    display:none;align-items:center;justify-content:center;text-align:center;padding:24px;backdrop-filter:blur(3px)}
+  .overlay.show{display:flex}
+  .overlay h2{margin:0 0 8px;font-size:34px}
+  .overlay p{color:var(--muted);margin:4px 0;font-size:16px;line-height:1.5}
+  .overlay .big{color:var(--ink);font-size:20px;font-weight:700}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:16px 0 6px}
+  button{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:700;color:var(--ink);
+    background:var(--btn);padding:12px 20px;border-radius:999px;transition:transform .08s,background .15s}
+  button:hover{background:var(--btn-hover)} button:active{transform:scale(.96)}
+  button.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#0b1224}
+  button.primary:hover{filter:brightness(1.08)}
+  .dpad{display:grid;grid-template-columns:64px 64px 64px;grid-template-rows:64px 64px 64px;gap:8px;
+    justify-content:center;margin:18px auto 4px;user-select:none}
+  .dpad button{padding:0;font-size:26px;border-radius:18px;display:flex;align-items:center;justify-content:center}
+  .dpad .up{grid-column:2;grid-row:1}.dpad .left{grid-column:1;grid-row:2}
+  .dpad .mid{grid-column:2;grid-row:2;background:transparent;cursor:default}
+  .dpad .right{grid-column:3;grid-row:2}.dpad .down{grid-column:2;grid-row:3}
+  .how{background:var(--panel);border:1px solid #2b3b57;border-radius:var(--radius);padding:16px 20px;margin-top:20px}
+  .how h3{margin:0 0 8px;font-size:16px} .how ul{margin:0;padding-left:20px;color:var(--muted);line-height:1.7;font-size:14.5px}
+  kbd{background:#0b1224;border:1px solid #3b4c6b;border-bottom-width:3px;border-radius:6px;padding:1px 7px;
+    font-family:ui-monospace,monospace;font-size:13px;color:var(--ink)}
+  .legend{display:flex;gap:18px;justify-content:center;color:var(--muted);font-size:13.5px;margin-top:12px;flex-wrap:wrap}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
+  footer{text-align:center;color:#64748b;font-size:13px;margin-top:18px}
+  @media (max-width:520px){.hud{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧭 Maze Runner</h1>
+    <p class="tagline">Find your way out. Every level is bigger — and every maze is new.</p>
+  </header>
+
+  <div class="hud" aria-live="polite">
+    <div class="stat"><div class="label">Level</div><div class="value" id="level">1</div></div>
+    <div class="stat"><div class="label">Time</div><div class="value" id="time">0:00.0</div></div>
+    <div class="stat"><div class="label">Moves</div><div class="value" id="moves">0</div></div>
+    <div class="stat"><div class="label">Best (level)</div><div class="value" id="best">—</div></div>
+  </div>
+
+  <div class="board-wrap">
+    <canvas id="game" width="640" height="640" aria-label="Maze game board"></canvas>
+    <div class="overlay" id="overlay">
+      <div>
+        <h2>🎉 You escaped!</h2>
+        <p class="big" id="winSummary"></p>
+        <p id="winBest"></p>
+        <div class="controls">
+          <button class="primary" id="nextBtn">Next level →</button>
+          <button id="againBtn">Play this level again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><span class="dot" style="background:var(--player)"></span>You</span>
+    <span><span class="dot" style="background:var(--goal)"></span>Exit</span>
+    <span><span class="dot" style="background:var(--accent)"></span>Your trail</span>
+  </div>
+
+  <div class="controls">
+    <button id="restartBtn">↻ Restart level</button>
+    <button id="newBtn">✦ New maze</button>
+    <button id="hintBtn">💡 Hint</button>
+  </div>
+
+  <div class="dpad" aria-label="On-screen movement buttons">
+    <button class="up" data-dir="up" aria-label="Move up">▲</button>
+    <button class="left" data-dir="left" aria-label="Move left">◀</button>
+    <button class="mid" aria-hidden="true" tabindex="-1"></button>
+    <button class="right" data-dir="right" aria-label="Move right">▶</button>
+    <button class="down" data-dir="down" aria-label="Move down">▼</button>
+  </div>
+
+  <section class="how">
+    <h3>How to play</h3>
+    <ul>
+      <li>Move with the <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>.</li>
+      <li>On a phone or tablet, use the on-screen buttons or swipe on the maze.</li>
+      <li>Reach the green exit. The timer starts on your first move.</li>
+      <li>Each level adds a bigger maze. Stuck? Press <strong>Hint</strong> to flash the next step.</li>
+      <li>Press <kbd>R</kbd> to restart the level, <kbd>N</kbd> for a new maze, <kbd>Enter</kbd> for the next level after a win.</li>
+    </ul>
+  </section>
+
+  <footer>A single-file maze game. No downloads, no sign-up — just open and play.</footer>
+</div>
+
+<script>
+"use strict";
+/* Maze Runner — procedurally generated maze, single file, no dependencies.
+   Generation: recursive backtracker (depth-first search) carving a perfect maze
+   (exactly one path between any two cells, so it is always solvable). */
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const el = id => document.getElementById(id);
+const overlay = el("overlay");
+
+// ---- State ----
+let level = 1;
+let cols = 0, rows = 0;          // maze size in cells
+let cells = [];                  // cells[y][x] = {walls:{N,E,S,W}, visited}
+let player = {x:0, y:0};
+let goal = {x:0, y:0};
+let trail = [];                  // visited positions, for the trail dots
+let moves = 0;
+let startedAt = null;            // timestamp of first move
+let elapsedMs = 0;               // frozen elapsed time after winning
+let timerId = null;
+let won = false;
+let hintCell = null, hintUntil = 0;
+const bestTimes = {};            // in-memory best time per level (ms)
+
+const DIRS = {
+  up:    {dx:0, dy:-1, wall:"N", opposite:"S"},
+  down:  {dx:0, dy: 1, wall:"S", opposite:"N"},
+  left:  {dx:-1, dy:0, wall:"W", opposite:"E"},
+  right: {dx: 1, dy:0, wall:"E", opposite:"W"}
+};
+
+function levelSize(lv){
+  // Level 1 = 11x11, growing by 2 each level, capped for playability.
+  const size = Math.min(11 + (lv - 1) * 2, 41);
+  return {cols:size, rows:size};
+}
+
+function generateMaze(c, r){
+  const grid = [];
+  for (let y = 0; y < r; y++){
+    const row = [];
+    for (let x = 0; x < c; x++)
+      row.push({x, y, visited:false, walls:{N:true, E:true, S:true, W:true}});
+    grid.push(row);
+  }
+  const stack = [grid[0][0]];
+  grid[0][0].visited = true;
+  while (stack.length){
+    const cur = stack[stack.length - 1];
+    const options = [];
+    for (const d of Object.values(DIRS)){
+      const nx = cur.x + d.dx, ny = cur.y + d.dy;
+      if (nx >= 0 && ny >= 0 && nx < c && ny < r && !grid[ny][nx].visited)
+        options.push({cell:grid[ny][nx], dir:d});
+    }
+    if (!options.length){ stack.pop(); continue; }
+    const pick = options[Math.floor(Math.random() * options.length)];
+    cur.walls[pick.dir.wall] = false;
+    pick.cell.walls[pick.dir.opposite] = false;
+    pick.cell.visited = true;
+    stack.push(pick.cell);
+  }
+  return grid;
+}
+
+// Shortest path (BFS) — used for the hint button.
+function solvePath(){
+  const key = (x,y) => y * cols + x;
+  const prev = new Map([[key(player.x, player.y), null]]);
+  const queue = [{x:player.x, y:player.y}];
+  while (queue.length){
+    const cur = queue.shift();
+    if (cur.x === goal.x && cur.y === goal.y) break;
+    for (const d of Object.values(DIRS)){
+      if (cells[cur.y][cur.x].walls[d.wall]) continue;
+      const nx = cur.x + d.dx, ny = cur.y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+      if (prev.has(key(nx, ny))) continue;
+      prev.set(key(nx, ny), cur);
+      queue.push({x:nx, y:ny});
+    }
+  }
+  if (!prev.has(key(goal.x, goal.y))) return [];
+  const path = [];
+  let cur = {x:goal.x, y:goal.y};
+  while (cur){ path.unshift(cur); cur = prev.get(key(cur.x, cur.y)); }
+  return path;
+}
+
+function fmtTime(ms){
+  if (ms == null || !isFinite(ms)) return "—";
+  const totalSec = ms / 1000;
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec - m * 60;
+  return m + ":" + s.toFixed(1).padStart(4, "0");
+}
+
+function currentElapsed(){
+  if (won) return elapsedMs;
+  return startedAt ? performance.now() - startedAt : 0;
+}
+
+function updateHud(){
+  el("level").textContent = level;
+  el("time").textContent = fmtTime(currentElapsed());
+  el("moves").textContent = moves;
+  el("best").textContent = fmtTime(bestTimes[level]);
+}
+
+function startTimer(){
+  stopTimer();
+  timerId = setInterval(updateHud, 100);
+}
+function stopTimer(){
+  if (timerId){ clearInterval(timerId); timerId = null; }
+}
+
+function newGame(lv){
+  level = lv;
+  const size = levelSize(level);
+  cols = size.cols; rows = size.rows;
+  cells = generateMaze(cols, rows);
+  player = {x:0, y:0};
+  goal = {x:cols - 1, y:rows - 1};
+  trail = [{x:0, y:0}];
+  moves = 0;
+  startedAt = null;
+  elapsedMs = 0;
+  won = false;
+  hintCell = null;
+  stopTimer();
+  overlay.classList.remove("show");
+  updateHud();
+  draw();
+}
+
+function move(dirName){
+  if (won) return;
+  const d = DIRS[dirName];
+  if (!d) return;
+  if (cells[player.y][player.x].walls[d.wall]) return; // blocked by a wall
+  const nx = player.x + d.dx, ny = player.y + d.dy;
+  if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) return;
+  if (!startedAt){ startedAt = performance.now(); startTimer(); }
+  player = {x:nx, y:ny};
+  moves++;
+  trail.push({x:nx, y:ny});
+  hintCell = null;
+  updateHud();
+  draw();
+  if (player.x === goal.x && player.y === goal.y) win();
+}
+
+function win(){
+  won = true;
+  elapsedMs = startedAt ? performance.now() - startedAt : 0;
+  stopTimer();
+  const prevBest = bestTimes[level];
+  const isBest = prevBest == null || elapsedMs < prevBest;
+  if (isBest) bestTimes[level] = elapsedMs;
+  el("winSummary").textContent =
+    "Level " + level + " cleared in " + fmtTime(elapsedMs) + " with " + moves + " moves.";
+  el("winBest").textContent = isBest
+    ? "🏆 New best time for this level!"
+    : "Best time for this level: " + fmtTime(bestTimes[level]);
+  overlay.classList.add("show");
+  updateHud();
+  draw();
+}
+
+function showHint(){
+  if (won) return;
+  const path = solvePath();
+  if (path.length > 1){
+    hintCell = path[1];
+    hintUntil = performance.now() + 1400;
+    draw();
+    setTimeout(draw, 1450);
+  }
+}
+
+// ---- Drawing ----
+function draw(){
+  const W = canvas.width, H = canvas.height;
+  const cell = Math.floor(Math.min(W / cols, H / rows));
+  const ox = Math.floor((W - cell * cols) / 2);
+  const oy = Math.floor((H - cell * rows) / 2);
+  ctx.clearRect(0, 0, W, H);
+
+  // Floor checkerboard
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++){
+    ctx.fillStyle = (x + y) % 2 ? "#101b33" : "#0d1730";
+    ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+  }
+
+  // Trail
+  ctx.fillStyle = "rgba(56,189,248,.45)";
+  for (const p of trail){
+    ctx.beginPath();
+    ctx.arc(ox + (p.x + .5) * cell, oy + (p.y + .5) * cell, Math.max(2, cell * .10), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hint flash
+  if (hintCell && performance.now() < hintUntil){
+    ctx.fillStyle = "rgba(251,191,36,.55)";
+    ctx.fillRect(ox + hintCell.x * cell + 2, oy + hintCell.y * cell + 2, cell - 4, cell - 4);
+  }
+
+  // Goal
+  const gx = ox + (goal.x + .5) * cell, gy = oy + (goal.y + .5) * cell;
+  ctx.fillStyle = "#34d399";
+  ctx.beginPath(); ctx.arc(gx, gy, cell * .34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#06281b";
+  ctx.font = "bold " + Math.round(cell * .5) + "px system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("★", gx, gy + 1);
+
+  // Walls
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = Math.max(2, cell * .10);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++){
+    const c = cells[y][x];
+    const px = ox + x * cell, py = oy + y * cell;
+    if (c.walls.N){ ctx.moveTo(px, py); ctx.lineTo(px + cell, py); }
+    if (c.walls.W){ ctx.moveTo(px, py); ctx.lineTo(px, py + cell); }
+    if (y === rows - 1 && c.walls.S){ ctx.moveTo(px, py + cell); ctx.lineTo(px + cell, py + cell); }
+    if (x === cols - 1 && c.walls.E){ ctx.moveTo(px + cell, py); ctx.lineTo(px + cell, py + cell); }
+  }
+  ctx.stroke();
+
+  // Player
+  const px = ox + (player.x + .5) * cell, py = oy + (player.y + .5) * cell;
+  ctx.fillStyle = "#fbbf24";
+  ctx.strokeStyle = "#92400e"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(px, py, cell * .32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#451a03";
+  ctx.beginPath();
+  ctx.arc(px - cell * .11, py - cell * .06, Math.max(1.5, cell * .05), 0, Math.PI * 2);
+  ctx.arc(px + cell * .11, py - cell * .06, Math.max(1.5, cell * .05), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#451a03"; ctx.lineWidth = Math.max(1.5, cell * .05);
+  ctx.beginPath(); ctx.arc(px, py + cell * .05, cell * .15, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+}
+
+// ---- Input ----
+const KEYMAP = {
+  ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right",
+  w:"up", s:"down", a:"left", d:"right",
+  W:"up", S:"down", A:"left", D:"right"
+};
+document.addEventListener("keydown", e => {
+  if (KEYMAP[e.key]){ e.preventDefault(); move(KEYMAP[e.key]); }
+  else if (e.key === "r" || e.key === "R") newGame(level);
+  else if (e.key === "n" || e.key === "N") newGame(level);
+  else if (e.key === "Enter" && won) newGame(level + 1);
+});
+
+document.querySelectorAll(".dpad button[data-dir]").forEach(btn => {
+  const dir = btn.dataset.dir;
+  let repeat = null;
+  const press = e => {
+    e.preventDefault();
+    move(dir);
+    repeat = setInterval(() => move(dir), 180); // hold to keep moving
+  };
+  const release = () => { if (repeat){ clearInterval(repeat); repeat = null; } };
+  btn.addEventListener("pointerdown", press);
+  btn.addEventListener("pointerup", release);
+  btn.addEventListener("pointerleave", release);
+  btn.addEventListener("pointercancel", release);
+});
+
+// Swipe on the maze
+let touchStart = null;
+canvas.addEventListener("touchstart", e => {
+  const t = e.changedTouches[0];
+  touchStart = {x:t.clientX, y:t.clientY};
+}, {passive:true});
+canvas.addEventListener("touchend", e => {
+  if (!touchStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+}, {passive:true});
+
+el("restartBtn").addEventListener("click", () => newGame(level));
+el("newBtn").addEventListener("click", () => newGame(level));
+el("hintBtn").addEventListener("click", showHint);
+el("nextBtn").addEventListener("click", () => newGame(level + 1));
+el("againBtn").addEventListener("click", () => newGame(level));
+
+newGame(1);
+</script>
+</body>
+</html>
